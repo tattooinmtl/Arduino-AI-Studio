@@ -1,4 +1,4 @@
-<img src="https://content.arduino.cc/website/Arduino_logo_teal.svg" height="100" align="right" />
+<img width="1254" height="1254" alt="logo" src="https://github.com/user-attachments/assets/4a262393-67c6-4847-9290-484e05cea97d" />
 
 # Arduino IDE 2.x (AI-Studio)
 
