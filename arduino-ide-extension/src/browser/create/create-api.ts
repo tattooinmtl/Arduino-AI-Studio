@@ -8,7 +8,7 @@ import { AuthenticationClientService } from '../auth/authentication-client-servi
 import { SketchCache } from '../widgets/cloud-sketchbook/cloud-sketch-cache';
 import * as createPaths from './create-paths';
 import { posix } from './create-paths';
-import { Create, CreateError } from './typings';
+import { Create, CreateError, isNotFound } from './typings';
 
 interface ResponseResultProvider {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -61,18 +61,31 @@ export class CreateApi {
    * `sketchPath` is not the POSIX path but the path with the user UUID, username, etc.
    * See [Create.Resource#path](./typings.ts). If `cache` is `true` and a sketch exists with the path,
    * the cache will be updated with the new state of the sketch.
+   * Resolves to `undefined` when the sketch does not exist (HTTP 404); rejects
+   * on any other error. The cloud sketchbook relies on this method to probe
+   * for the existence of a sketch, so `undefined` is a first-class result
+   * here instead of `null`.
    */
-  // TODO: no nulls in API
   async sketchByPath(
     sketchPath: string,
     cache = false
-  ): Promise<Create.Sketch | null> {
+  ): Promise<Create.Sketch | undefined> {
     const url = new URL(`${this.domain()}/sketches/byPath/${sketchPath}`);
     const headers = await this.headers();
-    const sketch = await this.run<Create.Sketch>(url, {
-      method: 'GET',
-      headers,
-    });
+    let sketch: Create.Sketch | undefined;
+    try {
+      sketch = await this.run<Create.Sketch>(url, {
+        method: 'GET',
+        headers,
+      });
+    } catch (error) {
+      // A missing sketch is not an exceptional situation: surface it as an
+      // absent (`undefined`) result instead of throwing.
+      if (isNotFound(error)) {
+        return undefined;
+      }
+      throw error;
+    }
     if (sketch && cache) {
       this.sketchCache.addSketch(sketch);
       const posixPath = createPaths.toPosixPath(sketch.path);
@@ -141,6 +154,13 @@ export class CreateApi {
       recursive?: boolean;
       match?: string;
       skipSketchCache?: boolean;
+      /**
+       * When `true`, a missing directory (HTTP 404) resolves to an empty
+       * result instead of rejecting. Only opt in when the absence of the
+       * directory is an expected outcome; otherwise the `404` must bubble up
+       * so callers can distinguish it from other errors.
+       */
+      acceptMissingDirectory?: boolean;
     } = {}
   ): Promise<Create.Resource[]> {
     const url = new URL(
@@ -157,7 +177,8 @@ export class CreateApi {
     const cachedSketch = this.sketchCache.getSketch(posixPath);
 
     const sketchPromise = options.skipSketchCache
-      ? (cachedSketch && this.sketch(cachedSketch.id)) || Promise.resolve(null)
+      ? (cachedSketch && this.sketch(cachedSketch.id)) ||
+        Promise.resolve(undefined)
       : Promise.resolve(this.sketchCache.getSketch(posixPath));
 
     return Promise.all([
@@ -178,10 +199,14 @@ export class CreateApi {
           (res) => !Create.do_not_sync_files.includes(res.name)
         );
       })
-      .catch((reason) => {
-        if (reason?.status === 404)
-          return [] as Create.Resource[]; // TODO: must not swallow 404
-        else throw reason;
+      .catch((error) => {
+        // Do not silently swallow a `404`: a missing directory is a real
+        // error for most callers (file-system provider, slow tests). Only
+        // return an empty list when the caller explicitly accepts it.
+        if (options.acceptMissingDirectory && isNotFound(error)) {
+          return [] as Create.Resource[];
+        }
+        throw error;
       });
   }
 

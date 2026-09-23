@@ -105,8 +105,14 @@ export class CreateFsProvider
   }
 
   async readdir(uri: URI): Promise<[string, FileType][]> {
+    // The cloud sketchbook root always exists (it is the `$HOME/sketches_v2`
+    // container), so a `404` there must not be swallowed. For any nested path
+    // the missing-directory case is tolerated and reported as an empty
+    // folder, mirroring the previous behavior.
+    const isRoot = CreateUri.equals(CreateUri.root, uri);
     const resources = await this.getCreateApi.readDirectory(
-      uri.path.toString()
+      uri.path.toString(),
+      { acceptMissingDirectory: !isRoot }
     );
     return resources.map(({ name, type }) => [name, this.toFileType(type)]);
   }

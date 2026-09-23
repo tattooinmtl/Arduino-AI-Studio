@@ -59,6 +59,10 @@ export class ArduinoDaemonImpl
 
   async tryGetPort(): Promise<number | undefined> {
     if (this._running) {
+      // `await` is essential here: `_port.promise` is a `Deferred` promise,
+      // and without unwrapping it the method would resolve to a `Promise`
+      // object instead of the numeric port. Consumers guard the result with
+      // `typeof port !== 'number'`, which silently failed for a promise.
       return this._port.promise;
     }
     return undefined;
