@@ -283,7 +283,10 @@ export class InoLanguage extends SketchContribution {
           daemonAddress: {
             hostname: 'localhost',
             port,
-            instance: 1, // TODO: get it from the backend
+            // The CLI daemon is always created with a single, hardcoded
+            // instance (`1`). See `CoreClientProvider#tryCreate` in the
+            // backend, every gRPC request uses the same instance id.
+            instance: 1,
           },
           clangdPath,
           log: currentSketchPath ? currentSketchPath : log,

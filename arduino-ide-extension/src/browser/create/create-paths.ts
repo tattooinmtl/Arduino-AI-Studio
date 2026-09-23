@@ -42,7 +42,16 @@ export function splitSketchPath(
   if (index === -1) {
     throw new Error(`Invalid path pattern. Raw path was '${raw}'.`);
   }
-  const createRoot = raw.substring(0, index + sep.length - 1); // TODO: validate the `createRoot` format.
+  const createRoot = raw.substring(0, index + sep.length - 1);
+  // Validate the `createRoot` format: it must be a non-empty Create resource
+  // prefix of the form `<userId>:<username>` (the `/sketches_v2` separator is
+  // trimmed off). Anything else means the raw path did not match the expected
+  // pattern and the split result cannot be trusted.
+  if (!/^[^:/\\]+:[^/\\]+$/.test(createRoot)) {
+    throw new Error(
+      `Invalid create root '${createRoot}' extracted from the raw path '${raw}'.`
+    );
+  }
   const posixPath = raw.substr(index + sep.length - 1);
   if (!posixPath) {
     throw new Error(`Could not extract POSIX path from '${raw}'.`);
